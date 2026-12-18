@@ -1,0 +1,27 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /users/{userId}/materials/{materialId}/content {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == userId;
+      }
+
+      function supportedContentType() {
+        return request.resource.contentType == 'application/pdf'
+          || request.resource.contentType == 'text/plain'
+          || request.resource.contentType == 'application/msword'
+          || request.resource.contentType
+            == 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+          || request.resource.contentType.matches('image/.*');
+      }
+
+      allow read: if isOwner();
+      allow create, update: if isOwner()
+        && request.resource.size > 0
+        && request.resource.size <= 20 * 1024 * 1024
+        && supportedContentType();
+      allow delete: if isOwner();
+    }
+  }
+}

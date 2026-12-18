@@ -1,0 +1,770 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == userId;
+      }
+
+      match /connections/{studentUid} {
+        function validConnection() {
+          let connection = request.resource.data;
+          let profile = get(
+            /databases/$(database)/documents/studentDirectory/$(studentUid)
+          ).data;
+          return connection.keys().hasOnly([
+              'uid',
+              'fullName',
+              'studentId',
+              'addedAt'
+            ])
+            && connection.keys().hasAll([
+              'uid',
+              'fullName',
+              'studentId',
+              'addedAt'
+            ])
+            && connection.uid == studentUid
+            && studentUid != userId
+            && connection.fullName is string
+            && connection.fullName.size() >= 2
+            && connection.fullName.size() <= 80
+            && connection.studentId is string
+            && connection.studentId.size() >= 1
+            && connection.studentId.size() <= 40
+            && connection.fullName == profile.fullName
+            && connection.studentId == profile.studentId
+            && connection.addedAt == request.time
+            && exists(
+              /databases/$(database)/documents/studentDirectory/$(studentUid)
+            );
+        }
+
+        allow read, delete: if isOwner();
+        allow create, update: if isOwner() && validConnection();
+      }
+
+      match /tasks/{taskId} {
+        function validTask() {
+          let task = request.resource.data;
+          return task.keys().hasOnly([
+              'title',
+              'completed',
+              'dueAt',
+              'createdAt',
+              'updatedAt'
+            ])
+            && task.keys().hasAll([
+              'title',
+              'completed',
+              'dueAt',
+              'createdAt',
+              'updatedAt'
+            ])
+            && task.title is string
+            && task.title.size() >= 1
+            && task.title.size() <= 160
+            && task.completed is bool
+            && (task.dueAt == null || task.dueAt is timestamp)
+            && task.updatedAt == request.time;
+        }
+
+        allow read, delete: if isOwner();
+        allow create: if isOwner()
+          && validTask()
+          && request.resource.data.createdAt == request.time;
+        allow update: if isOwner()
+          && validTask()
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'title',
+            'completed',
+            'dueAt',
+            'updatedAt'
+          ]);
+      }
+
+      match /goals/{goalId} {
+        function validGoal() {
+          let goal = request.resource.data;
+          return goal.keys().hasOnly([
+              'title',
+              'description',
+              'targetMinutes',
+              'progressMinutes',
+              'completed',
+              'createdAt',
+              'updatedAt'
+            ])
+            && goal.keys().hasAll([
+              'title',
+              'targetMinutes',
+              'progressMinutes',
+              'completed',
+              'createdAt',
+              'updatedAt'
+            ])
+            && goal.title is string
+            && goal.title.size() >= 1
+            && goal.title.size() <= 120
+            && (!goal.keys().hasAny(['description'])
+              || (
+                goal.description is string
+                && goal.description.size() <= 1000
+              ))
+            && goal.targetMinutes is int
+            && goal.targetMinutes >= 1
+            && goal.targetMinutes <= 525600
+            && goal.progressMinutes is int
+            && goal.progressMinutes >= 0
+            && goal.completed is bool
+            && goal.updatedAt == request.time;
+        }
+
+        allow read, delete: if isOwner();
+        allow create: if isOwner()
+          && validGoal()
+          && request.resource.data.progressMinutes == 0
+          && request.resource.data.completed == false
+          && request.resource.data.createdAt == request.time;
+        allow update: if isOwner()
+          && validGoal()
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'title',
+            'description',
+            'targetMinutes',
+            'progressMinutes',
+            'completed',
+            'updatedAt'
+          ]);
+      }
+
+      match /studyPlans/{planId} {
+        function validStudyPlan() {
+          let plan = request.resource.data;
+          return plan.keys().hasOnly([
+              'title',
+              'description',
+              'targetDate',
+              'completed',
+              'createdAt',
+              'updatedAt'
+            ])
+            && plan.keys().hasAll([
+              'title',
+              'description',
+              'targetDate',
+              'completed',
+              'createdAt',
+              'updatedAt'
+            ])
+            && plan.title is string
+            && plan.title.size() >= 1
+            && plan.title.size() <= 120
+            && plan.description is string
+            && plan.description.size() <= 4000
+            && (plan.targetDate == null || plan.targetDate is timestamp)
+            && plan.completed is bool
+            && plan.updatedAt == request.time;
+        }
+
+        allow read, delete: if isOwner();
+        allow create: if isOwner()
+          && validStudyPlan()
+          && request.resource.data.completed == false
+          && request.resource.data.createdAt == request.time;
+        allow update: if isOwner()
+          && validStudyPlan()
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'title',
+            'description',
+            'targetDate',
+            'completed',
+            'updatedAt'
+          ]);
+      }
+
+      match /studySessions/{sessionId} {
+        allow read, delete: if isOwner();
+        allow create: if isOwner()
+          && request.resource.data.keys().hasOnly([
+            'minutes',
+            'startedAt',
+            'createdAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'minutes',
+            'startedAt',
+            'createdAt'
+          ])
+          && request.resource.data.minutes is int
+          && request.resource.data.minutes >= 1
+          && request.resource.data.minutes <= 300
+          && request.resource.data.startedAt is timestamp
+          && request.resource.data.startedAt <= request.time
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+      }
+
+      match /lessonCompletions/{lessonId} {
+        allow read, delete: if isOwner();
+        allow create: if isOwner()
+          && request.resource.data.keys().hasOnly([
+            'lessonId',
+            'completedAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'lessonId',
+            'completedAt'
+          ])
+          && request.resource.data.lessonId == lessonId
+          && request.resource.data.completedAt == request.time;
+        allow update: if false;
+      }
+
+      match /materials/{materialId} {
+        function validFolderReference() {
+          let folderPath = /databases/$(database)/documents/users/$(userId)/materials/$(request.resource.data.folderId);
+          return request.resource.data.folderId == null
+            || (
+              exists(folderPath)
+              && get(folderPath).data.kind == 'folder'
+            );
+        }
+
+        function validMaterial() {
+          let material = request.resource.data;
+          return material.keys().hasOnly([
+              'name',
+              'kind',
+              'folderId',
+              'mimeType',
+              'storagePath',
+              'sizeBytes',
+              'note',
+              'createdAt',
+              'updatedAt'
+            ])
+            && material.keys().hasAll([
+              'name',
+              'kind',
+              'folderId',
+              'createdAt',
+              'updatedAt'
+            ])
+            && material.name is string
+            && material.name.size() >= 1
+            && material.name.size() <= 160
+            && (material.folderId == null || material.folderId is string)
+            && material.kind in ['folder', 'note', 'file']
+            && validFolderReference()
+            && material.updatedAt == request.time
+            && (
+              (
+                material.kind == 'folder'
+                && !material.keys().hasAny([
+                  'mimeType',
+                  'storagePath',
+                  'sizeBytes',
+                  'note'
+                ])
+              )
+              || (
+                material.kind == 'note'
+                && material.note is string
+                && material.note.size() >= 1
+                && material.note.size() <= 20000
+                && !material.keys().hasAny([
+                  'mimeType',
+                  'storagePath',
+                  'sizeBytes'
+                ])
+              )
+              || (
+                material.kind == 'file'
+                && material.mimeType is string
+                && material.mimeType.size() <= 160
+                && material.storagePath is string
+                && material.storagePath.matches(
+                  'users/' + userId + '/materials/' + materialId + '/content'
+                )
+                && material.sizeBytes is int
+                && material.sizeBytes >= 1
+                && material.sizeBytes <= 20971520
+                && !material.keys().hasAny(['note'])
+              )
+            );
+        }
+
+        allow read, delete: if isOwner();
+        allow create: if isOwner()
+          && validMaterial()
+          && request.resource.data.createdAt == request.time;
+        allow update: if isOwner()
+          && validMaterial()
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name',
+            'folderId',
+            'note',
+            'updatedAt'
+          ]);
+      }
+
+      function validProfile() {
+        let profile = request.resource.data;
+        let trustedAdmin = request.auth.token.admin == true;
+        return profile.keys().hasAll([
+            'uid',
+            'fullName',
+            'studentId',
+            'email',
+            'role',
+            'createdAt',
+            'updatedAt'
+          ])
+          && profile.keys().hasOnly([
+            'uid',
+            'fullName',
+            'studentId',
+            'email',
+            'role',
+            'createdAt',
+            'updatedAt'
+          ])
+          && profile.uid == userId
+          && profile.fullName is string
+          && profile.fullName.size() >= 2
+          && profile.fullName.size() <= 80
+          && profile.studentId is string
+          && profile.studentId.size() >= 1
+          && profile.studentId.size() <= 40
+          && profile.email == request.auth.token.email
+          && profile.role == (trustedAdmin ? 'Admin' : 'Student')
+          && profile.updatedAt == request.time;
+      }
+
+      allow read: if isOwner();
+      allow create: if isOwner()
+        && validProfile()
+        && request.resource.data.createdAt == request.time;
+      allow update: if isOwner()
+        && validProfile()
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+
+      match /conversations/{conversationId} {
+        function isConversationOwner() {
+          return request.auth != null && request.auth.uid == userId;
+        }
+
+        function validTitle() {
+          return request.resource.data.title is string
+            && request.resource.data.title.size() >= 1
+            && request.resource.data.title.size() <= 80;
+        }
+
+        function validLanguage() {
+          return request.resource.data.preferredLanguage is string
+            && request.resource.data.preferredLanguage.size() <= 32;
+        }
+
+        allow read, delete: if isConversationOwner();
+        allow create: if isConversationOwner()
+          && request.resource.data.keys().hasOnly([
+            'title',
+            'studentId',
+            'preferredLanguage',
+            'createdAt',
+            'updatedAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'title',
+            'studentId',
+            'preferredLanguage',
+            'createdAt',
+            'updatedAt'
+          ])
+          && validTitle()
+          && validLanguage()
+          && request.resource.data.studentId == get(
+            /databases/$(database)/documents/users/$(userId)
+          ).data.studentId
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isConversationOwner()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'title',
+            'preferredLanguage',
+            'updatedAt'
+          ])
+          && validTitle()
+          && validLanguage()
+          && request.resource.data.updatedAt == request.time;
+
+        match /messages/{messageId} {
+          function isMessageOwner() {
+            return request.auth != null && request.auth.uid == userId;
+          }
+
+          function validAttachmentMetadata() {
+            let message = request.resource.data;
+            return !message.keys().hasAny([
+                'attachmentName',
+                'attachmentType'
+              ])
+              || (
+                message.keys().hasAll([
+                  'attachmentName',
+                  'attachmentType'
+                ])
+                && message.attachmentName is string
+                && message.attachmentName.size() >= 1
+                && message.attachmentName.size() <= 160
+                && message.attachmentType in [
+                  'application/pdf',
+                  'text/plain',
+                  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                  'image/jpeg',
+                  'image/png',
+                  'image/gif',
+                  'image/webp'
+                ]
+              );
+          }
+
+          allow read, delete: if isMessageOwner();
+          allow create: if isMessageOwner()
+            && request.resource.data.keys().hasOnly([
+              'role',
+              'content',
+              'createdAt',
+              'saved',
+              'attachmentName',
+              'attachmentType'
+            ])
+            && request.resource.data.keys().hasAll([
+              'role',
+              'content',
+              'createdAt',
+              'saved'
+            ])
+            && request.resource.data.role == 'user'
+            && request.resource.data.content is string
+            && request.resource.data.content.size() >= 1
+            && request.resource.data.content.size() <= 8000
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.saved == false
+            && validAttachmentMetadata();
+          allow update: if isMessageOwner()
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['saved'])
+            && request.resource.data.saved is bool;
+        }
+      }
+    }
+
+    match /studentDirectory/{studentUid} {
+      function isDirectoryOwner() {
+        return request.auth != null && request.auth.uid == studentUid;
+      }
+
+      function validDirectoryEntry() {
+        let entry = request.resource.data;
+        let profile = getAfter(
+          /databases/$(database)/documents/users/$(studentUid)
+        ).data;
+        return entry.keys().hasOnly([
+            'uid',
+            'fullName',
+            'fullNameLower',
+            'studentId',
+            'studentIdLower',
+            'updatedAt'
+          ])
+          && entry.keys().hasAll([
+            'uid',
+            'fullName',
+            'fullNameLower',
+            'studentId',
+            'studentIdLower',
+            'updatedAt'
+          ])
+          && entry.uid == studentUid
+          && entry.fullName == profile.fullName
+          && entry.studentId == profile.studentId
+          && entry.fullNameLower is string
+          && entry.studentIdLower is string
+          && entry.fullNameLower.size() <= 80
+          && entry.studentIdLower.size() <= 40
+          && entry.updatedAt == request.time;
+      }
+
+      allow read: if false;
+      allow create, update: if isDirectoryOwner()
+        && validDirectoryEntry();
+      allow delete: if false;
+    }
+
+    match /calls/{callId} {
+      function isParticipant() {
+        return request.auth != null
+          && (
+            request.auth.uid == resource.data.callerId
+            || request.auth.uid == resource.data.calleeId
+          );
+      }
+
+      function validDescription(description, kind) {
+        return description is map
+          && description.type == kind
+          && description.sdp is string
+          && description.sdp.size() > 0
+          && description.sdp.size() <= 100000;
+      }
+
+      allow read: if isParticipant();
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly([
+          'callerId',
+          'calleeId',
+          'callerName',
+          'calleeName',
+          'kind',
+          'status',
+          'offer',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'callerId',
+          'calleeId',
+          'callerName',
+          'calleeName',
+          'kind',
+          'status',
+          'offer',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.callerId == request.auth.uid
+        && request.resource.data.calleeId is string
+        && request.resource.data.calleeId != request.auth.uid
+        && request.resource.data.callerName is string
+        && request.resource.data.callerName.size() >= 2
+        && request.resource.data.callerName.size() <= 80
+        && request.resource.data.calleeName is string
+        && request.resource.data.calleeName.size() >= 2
+        && request.resource.data.calleeName.size() <= 80
+        && request.resource.data.callerName == get(
+          /databases/$(database)/documents/users/$(request.auth.uid)
+        ).data.fullName
+        && request.resource.data.calleeName == get(
+          /databases/$(database)/documents/studentDirectory/$(request.resource.data.calleeId)
+        ).data.fullName
+        && request.resource.data.kind in ['voice', 'video']
+        && request.resource.data.status == 'ringing'
+        && validDescription(request.resource.data.offer, 'offer')
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/connections/$(request.resource.data.calleeId));
+      allow update: if isParticipant()
+        && (
+          (
+            request.auth.uid == resource.data.calleeId
+            && resource.data.status == 'ringing'
+            && request.resource.data.status == 'accepted'
+            && request.resource.data.acceptedBy == request.auth.uid
+            && validDescription(request.resource.data.answer, 'answer')
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status', 'answer', 'acceptedBy', 'updatedAt'])
+          )
+          || (
+            request.resource.data.status in ['ended', 'declined']
+            && resource.data.status in ['ringing', 'accepted']
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status', 'updatedAt'])
+          )
+        )
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+
+      match /{candidateSide}/{candidateId} {
+        function isCallParticipant() {
+          let call = get(
+            /databases/$(database)/documents/calls/$(callId)
+          ).data;
+          return request.auth != null
+            && (
+              request.auth.uid == call.callerId
+              || request.auth.uid == call.calleeId
+            );
+        }
+
+        function isCandidateSender() {
+          let call = get(
+            /databases/$(database)/documents/calls/$(callId)
+          ).data;
+          return (
+              candidateSide == 'callerCandidates'
+              && request.auth.uid == call.callerId
+            )
+            || (
+              candidateSide == 'calleeCandidates'
+              && request.auth.uid == call.calleeId
+            );
+        }
+
+        allow read: if candidateSide in [
+          'callerCandidates',
+          'calleeCandidates'
+        ] && isCallParticipant();
+        allow create: if candidateSide in [
+            'callerCandidates',
+            'calleeCandidates'
+          ]
+          && isCallParticipant()
+          && isCandidateSender()
+          && request.resource.data.keys().hasOnly([
+            'candidate',
+            'sdpMid',
+            'sdpMLineIndex',
+            'senderId',
+            'createdAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'candidate',
+            'sdpMid',
+            'sdpMLineIndex',
+            'senderId',
+            'createdAt'
+          ])
+          && request.resource.data.candidate is string
+          && request.resource.data.candidate.size() <= 2000
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    match /_lumiChatRateLimits/{userId} {
+      allow read, write: if false;
+    }
+
+    match /studyGroups/{groupId} {
+      function isMember() {
+        return request.auth != null
+          && request.auth.uid in resource.data.memberUids;
+      }
+
+      function validGroup() {
+        let group = request.resource.data;
+        return group.keys().hasOnly([
+            'name',
+            'ownerUid',
+            'memberUids',
+            'createdAt',
+            'updatedAt'
+          ])
+          && group.keys().hasAll([
+            'name',
+            'ownerUid',
+            'memberUids',
+            'createdAt',
+            'updatedAt'
+          ])
+          && group.name is string
+          && group.name.size() >= 1
+          && group.name.size() <= 80
+          && group.ownerUid is string
+          && group.memberUids is list
+          && group.memberUids.size() >= 1
+          && group.memberUids.size() <= 30
+          && group.ownerUid in group.memberUids
+          && group.memberUids.toSet().size() == group.memberUids.size()
+          && group.updatedAt == request.time;
+      }
+
+      allow read: if isMember();
+      allow create: if request.auth != null
+        && validGroup()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.memberUids == [request.auth.uid]
+        && request.resource.data.createdAt == request.time;
+      allow update: if isMember()
+        && validGroup()
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'memberUids',
+          'updatedAt'
+        ])
+        && (
+          (
+            request.auth.uid == resource.data.ownerUid
+            && request.resource.data.memberUids.hasAll([
+              resource.data.ownerUid
+            ])
+          )
+          || (
+            request.auth.uid != resource.data.ownerUid
+            && resource.data.memberUids.hasAll(
+              request.resource.data.memberUids
+            )
+            && resource.data.memberUids.hasAny([request.auth.uid])
+            && !request.resource.data.memberUids.hasAny([
+              request.auth.uid
+            ])
+            && request.resource.data.memberUids.size()
+              == resource.data.memberUids.size() - 1
+          )
+        );
+      allow delete: if request.auth != null
+        && request.auth.uid == resource.data.ownerUid;
+
+      match /messages/{messageId} {
+        function isGroupMember() {
+          let group = get(
+            /databases/$(database)/documents/studyGroups/$(groupId)
+          ).data;
+          return request.auth != null
+            && request.auth.uid in group.memberUids;
+        }
+
+        allow read: if isGroupMember();
+        allow create: if isGroupMember()
+          && request.resource.data.keys().hasOnly([
+            'authorUid',
+            'authorName',
+            'text',
+            'createdAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'authorUid',
+            'authorName',
+            'text',
+            'createdAt'
+          ])
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.authorName is string
+          && request.resource.data.authorName.size() >= 1
+          && request.resource.data.authorName.size() <= 80
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 4000
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if isGroupMember()
+          && (
+            request.auth.uid == get(
+              /databases/$(database)/documents/studyGroups/$(groupId)
+            ).data.ownerUid
+            || request.auth.uid == resource.data.authorUid
+          );
+      }
+    }
+  }
+}

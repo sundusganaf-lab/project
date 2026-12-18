@@ -1,0 +1,22 @@
+{
+  "name": "lumi-functions",
+  "private": true,
+  "main": "index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "lint": "node --check index.js && node --check chat_contract.js && node --check attachment_processing.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.6.0",
+    "firebase-functions": "^7.4.0",
+    "mammoth": "^1.13.1",
+    "pdf-parse": "^2.4.5"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.5.1"
+  }
+}
